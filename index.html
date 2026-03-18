@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Void Ticket System – Premium Configuration</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+    <div class="noise"></div>
+    <div class="gradient-bg"></div>
+    
+    <div class="app" x-data="ticketDashboard()" x-init="init()" x-cloak>
+        <!-- Loading State -->
+        <div x-show="loading" class="loading-screen">
+            <div class="glass-loader"></div>
+            <p>Loading your configuration...</p>
+        </div>
+
+        <!-- Error State -->
+        <div x-show="error" class="error-screen">
+            <div class="glass-card error-card">
+                <span class="error-icon">⚠️</span>
+                <h2>Error</h2>
+                <p x-text="error"></p>
+            </div>
+        </div>
+
+        <!-- Main Dashboard -->
+        <template x-if="!loading && !error && config">
+            <div class="dashboard">
+                <!-- Header -->
+                <header class="glass-header">
+                    <div class="header-content">
+                        <div class="logo-area">
+                            <h1>🎫 Void Ticket System</h1>
+                            <span class="server-badge" x-text="`Serving: ${guildName}`"></span>
+                        </div>
+                        <div class="header-actions">
+                            <button @click="saveConfig" class="glass-button primary" :disabled="saving">
+                                <span x-show="!saving">📤 Send Changes</span>
+                                <span x-show="saving">Saving...</span>
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Main Content -->
+                <div class="main-content">
+                    <!-- Panel Channel Selection -->
+                    <section class="glass-section">
+                        <h2>📢 Panel Location</h2>
+                        <p class="section-desc">Choose where the ticket panel message will appear</p>
+                        <div class="channel-selector">
+                            <select x-model="config.panelChannelId" class="glass-select">
+                                <option value="">Select a channel...</option>
+                                <template x-for="channel in textChannels" :key="channel.id">
+                                    <option :value="channel.id" x-text="`#${channel.name}`"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </section>
+
+                    <!-- Ticket Types -->
+                    <section class="glass-section">
+                        <div class="section-header">
+                            <h2>📋 Ticket Types</h2>
+                            <button @click="addTicketType" class="glass-button secondary small">+ Add Type</button>
+                        </div>
+                        
+                        <div class="ticket-types-grid">
+                            <template x-for="(type, index) in config.ticketTypes" :key="index">
+                                <div class="ticket-type-card" :class="{ 'active': selectedType === index }">
+                                    <div class="card-header" @click="selectedType = index">
+                                        <span class="type-name" x-text="type.name || 'Unnamed Type'"></span>
+                                        <button @click.stop="removeTicketType(index)" class="remove-btn">×</button>
+                                    </div>
+                                    
+                                    <div class="card-body" x-show="selectedType === index">
+                                        <!-- Type Name -->
+                                        <div class="form-group">
+                                            <label>Type Name</label>
+                                            <input type="text" x-model="type.name" class="glass-input" placeholder="e.g., Support">
+                                        </div>
+
+                                        <!-- Category Selection -->
+                                        <div class="form-group">
+                                            <label>Category</label>
+                                            <select x-model="type.categoryId" class="glass-select">
+                                                <option value="">Select a category...</option>
+                                                <template x-for="cat in categories" :key="cat.id">
+                                                    <option :value="cat.id" x-text="cat.name"></option>
+                                                </template>
+                                            </select>
+                                        </div>
+
+                                        <!-- Claim Toggle -->
+                                        <div class="form-group toggle-group">
+                                            <label class="toggle-label">
+                                                <input type="checkbox" x-model="type.claimEnabled" class="toggle-checkbox">
+                                                <span class="toggle-slider"></span>
+                                                <span>Enable Claim Button</span>
+                                            </label>
+                                        </div>
+
+                                        <!-- Ping Roles -->
+                                        <div class="form-group">
+                                            <label>Ping Roles (comma-separated IDs)</label>
+                                            <input type="text" x-model="type.pingRoles" class="glass-input" 
+                                                   placeholder="123456789,987654321">
+                                        </div>
+
+                                        <!-- Opening Message -->
+                                        <div class="form-group">
+                                            <label>Opening Message</label>
+                                            <textarea x-model="type.openingMessage" class="glass-textarea" 
+                                                      rows="2" placeholder="Welcome! How can we help?"></textarea>
+                                        </div>
+
+                                        <!-- Questions Section -->
+                                        <div class="questions-section">
+                                            <div class="section-subheader">
+                                                <h3>❓ Pre-Ticket Questions</h3>
+                                                <button @click="addQuestion(index)" class="glass-button secondary tiny">+ Add</button>
+                                            </div>
+                                            
+                                            <div class="questions-list">
+                                                <template x-for="(q, qIndex) in type.questions" :key="qIndex">
+                                                    <div class="question-item">
+                                                        <div class="question-header">
+                                                            <span class="question-number">Q${qIndex + 1}</span>
+                                                            <button @click="removeQuestion(index, qIndex)" class="remove-small">🗑️</button>
+                                                        </div>
+                                                        <div class="question-fields">
+                                                            <input type="text" x-model="q.label" class="glass-input small" 
+                                                                   placeholder="Question text">
+                                                            <input type="text" x-model="q.placeholder" class="glass-input small" 
+                                                                   placeholder="Placeholder (optional)">
+                                                            <label class="checkbox-small">
+                                                                <input type="checkbox" x-model="q.required">
+                                                                Required
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                                <div x-show="type.questions.length === 0" class="empty-questions">
+                                                    No questions yet. Click "Add" to create one.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </section>
+
+                    <!-- Logo & Banner Section -->
+                    <section class="glass-section">
+                        <h2>🎨 Visual Customization</h2>
+                        <div class="media-grid">
+                            <div class="form-group">
+                                <label>Logo URL</label>
+                                <input type="url" x-model="config.logoUrl" class="glass-input" 
+                                       placeholder="https://example.com/logo.png">
+                                <div class="preview" x-show="config.logoUrl">
+                                    <img :src="config.logoUrl" class="preview-image small">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Banner URL</label>
+                                <input type="url" x-model="config.bannerUrl" class="glass-input" 
+                                       placeholder="https://example.com/banner.png">
+                                <div class="preview" x-show="config.bannerUrl">
+                                    <img :src="config.bannerUrl" class="preview-image">
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Transcript Channel -->
+                    <section class="glass-section">
+                        <h2>📝 Transcript Channel</h2>
+                        <select x-model="config.transcriptChannelId" class="glass-select">
+                            <option value="">Select a channel...</option>
+                            <template x-for="channel in textChannels" :key="channel.id">
+                                <option :value="channel.id" x-text="`#${channel.name}`"></option>
+                            </template>
+                        </select>
+                    </section>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
